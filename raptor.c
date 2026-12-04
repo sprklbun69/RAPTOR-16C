@@ -186,7 +186,7 @@ void write_to_bus( uint8_t page, uint16_t offset, uint16_t data ) {
 }
 
 // interactive monitor for loading programs into rom before execution
-void rom_preloader() {
+void rom_loader() {
 	uint16_t hex_input = 0;
 	unsigned int position = 0;
 	unsigned int size = 0;
@@ -761,7 +761,7 @@ int main(int argc, char* argv[]) {
 	// 30 FPS for the graphical version or 5 FPS for the text mode version
 	framerate = ENABLE_ANSI? 0.0166667 : 0.2;
 	
-	rom_preloader(); // rom loader for user programs
+	rom_loader(); // rom loader for user programs
 	
 	if( ENABLE_ANSI ) { printf( "\e[2J" ); } // clears screen
 	
