@@ -191,23 +191,59 @@ void write_to_bus( uint8_t page, uint16_t offset, uint16_t data ) {
 }
 
 // interactive monitor for loading programs into rom before execution
-void rom_loader() {
-	uint16_t hex_input = 0;
-	unsigned int position = 0;
-	unsigned int size = 0;
+void rom_loader( bool read_from_file, char *rom_file_name ) {
+	if( read_from_file ) {
+		// open file for use
+		FILE *rom_file_ptr = fopen( rom_file_name, "rb" );
+		
+		// reach the end of the file to find its size
+		fseek( rom_file_ptr, 0L, SEEK_END );
+		unsigned int file_size = (unsigned int)ftell( rom_file_ptr );
+		unsigned int position = 0;
+
+		// buffers for reading two bytes at a time
+		char word_buffer[2];
+		
+		// return to start of file to start loading
+		rewind( rom_file_ptr );
+
+		while (fread( word_buffer, sizeof(char), 1, rom_file_ptr) == 2) {
+			firmware_rom[ (uint16_t)position ] = word_buffer[0] << 16 + word_buffer[1];
+			position++;
+		}
+		
+		/*
+		for( position = 0; position < file_size; position++ ) {
+			// treats bytes at even addresses as the high part and bytes at odd addresses as the low part of a word
+			if( position %2 == 0 ) {
+				fread( &highbyte, sizeof(highbyte), 1, rom_file_ptr );
+			} else {
+				fread( &lowbyte, sizeof(lowbyte), 1, rom_file_ptr );
+				// write to rom every 2 bytes
+				firmware_rom[ (uint16_t)position_word ] = highbyte << 16 + lowbyte;
+				position_word++;
+			}
+		}
+		*/
+		
+	} else {
+		uint16_t hex_input = 0;
+		unsigned int position = 0;
+		unsigned int size = 0;
 	
-	// inquire for program size
-	printf( "program size (words): " );
-	scanf( "%u", &size );
+		// inquire for program size
+		printf( "program size (words): " );
+		scanf( "%u", &size );
 	
-	// show prompt if a program is to be loaded
-	if( size > 0 ) { printf( "type or paste program below;\n"); }
+		// show prompt if a program is to be loaded
+		if( size > 0 ) { printf( "type or paste program below;\n"); }
 	
-	// retrieve program and write to rom, word by word
-	for( position = 0; position < size; position++ ) {
-		printf( "%06X: ", position );
-		scanf( "%hx", &hex_input );
-		firmware_rom[ position ] = hex_input;
+		// retrieve program and write to rom, word by word
+		for( position = 0; position < size; position++ ) {
+			printf( "%06X: ", position );
+			scanf( "%hx", &hex_input );
+			firmware_rom[ position ] = hex_input;
+		}
 	}
 }
 
@@ -286,6 +322,7 @@ void update_terminal() {
 		// locate the cursor to the top-left corner
 		printf( "\e[2H" );
 		
+		printf( "microstep: " );
 		switch( cpu.microstep ) {
 			case fetch:     printf( "fetch      " ); break;
 			case fetch_aux: printf( "fetch_aux  " ); break;
@@ -652,7 +689,7 @@ int main(int argc, char* argv[]) {
 	// reset all registers in system
 	cpu.microstep = fetch;
 	cpu.pc_page = 0x00;
-	cpu.pc_offset = 0x0000;
+	cpu.pc_offset = 0x0008;
 	cpu.instruction_word = 0x0000;
 	cpu.auxillary_word = 0x0000;
 	cpu.inst_single_word = false;
@@ -710,21 +747,29 @@ int main(int argc, char* argv[]) {
 	ppu.compositor_output_color = 0x0000;
 	
 	// look for -no-ansi flag in program arguments
+	// alternatively, load specified file as a rom binary into memory space
+	bool load_from_file = false;
+	char *user_rom_file;
+	
 	bool enable_ansi = true;
 	if( argc > 1 ) {
 		// if first argument is "-no-ansi"
 		if( strcmp( argv[1], "-no-ansi" ) == 0 ) {
 			// disable escape sequence usage
 			enable_ansi = false;
+		} else {
+			// toggle flag for rom_loader to load from file instead
+			load_from_file = true;
+			user_rom_file = argv[1];
 		}
 	}
 	
 	// sets correct target FPS for different display modes
 	// 30 FPS for the graphical version or 5 FPS for the text mode version
-	framerate = enable_ansi? 0.0166667 : 0.2;
+	framerate = enable_ansi? 0.16666667 : 0.2;
 	
-	rom_loader(); // rom loader for user programs
-	
+	rom_loader( load_from_file, user_rom_file ); // rom loader for user programs
+
 	if( enable_ansi ) { printf( "\e[2J" ); } // clears screen
 	
 	bool running = true;
@@ -736,8 +781,8 @@ int main(int argc, char* argv[]) {
 		} else {
 			update_terminal_old();
 		}
-	
-		cpu_tick(); // advance CPU state machine
+		
+		// cpu_tick(); // advance CPU state machine
 		ppu_tick(); // advance PPU state machine
 		
 		proc_cycle_count++; proc_elapsed_time = PROC_TIME; // benchmarking stats
