@@ -202,29 +202,15 @@ void rom_loader( bool read_from_file, char *rom_file_name ) {
 		unsigned int position = 0;
 
 		// buffers for reading two bytes at a time
-		char word_buffer[2];
+		uint8_t word_buffer[2];
 		
 		// return to start of file to start loading
 		rewind( rom_file_ptr );
 
-		while (fread( word_buffer, sizeof(char), 1, rom_file_ptr) == 2) {
-			firmware_rom[ (uint16_t)position ] = word_buffer[0] << 16 + word_buffer[1];
+		while (fread( word_buffer, sizeof(char), 2, rom_file_ptr ) == 2) {
+			firmware_rom[ (uint16_t)position ] = ((uint8_t)word_buffer[0]) << 8 | ((uint8_t)word_buffer[1]);
 			position++;
 		}
-		
-		/*
-		for( position = 0; position < file_size; position++ ) {
-			// treats bytes at even addresses as the high part and bytes at odd addresses as the low part of a word
-			if( position %2 == 0 ) {
-				fread( &highbyte, sizeof(highbyte), 1, rom_file_ptr );
-			} else {
-				fread( &lowbyte, sizeof(lowbyte), 1, rom_file_ptr );
-				// write to rom every 2 bytes
-				firmware_rom[ (uint16_t)position_word ] = highbyte << 16 + lowbyte;
-				position_word++;
-			}
-		}
-		*/
 		
 	} else {
 		uint16_t hex_input = 0;
