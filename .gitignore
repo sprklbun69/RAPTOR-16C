@@ -50,4 +50,6 @@ modules.order
 Module.symvers
 Mkfile.old
 dkms.conf
-Untitled1.c
+
+# misc. windows files
+*.lnk
