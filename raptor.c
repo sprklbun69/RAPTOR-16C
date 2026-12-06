@@ -144,7 +144,7 @@ float framerate;
 // address decoding logic for reading data from the correct device
 uint16_t read_from_bus( uint8_t page, uint16_t offset ) {
 	uint32_t fused_address = (page << 0x10) + offset;
-	uint16_t data;
+	uint16_t data = 0x0000;
 
 	// map for reading data
 	if( page == 0x00 ) { data = firmware_rom[ offset ]; }
@@ -160,7 +160,7 @@ uint16_t read_from_bus( uint8_t page, uint16_t offset ) {
 		if( (offset >= 0x0400) && (offset <= 0x07FF) ) { data = ppu_tilemap_1[ offset & 0x3FF ]; }
 		if( (offset >= 0x0800) && (offset <= 0x0BFF) ) { data = ppu_charmap[ offset & 0x3FF ]; }
 		if( (offset >= 0x0C00) && (offset <= 0x0FFF) ) { data = ppu_charsheet_1[ offset & 0x3FF ]; }
-		if( (offset >= 0x1000) && (offset <= 0x1014) ) { data = ppu_registers[ offset & 0x1F ]; }
+		if( (offset >= 0x1000) && (offset <= 0x1013) ) { data = ppu_registers[ offset & 0x1F ]; }
 	}
 
 	if( (page >= 0x10) && (page <= 0x1F) ) { data = base_ram[ fused_address & 0x0FFFFF ]; }
@@ -426,7 +426,7 @@ void cpu_tick() {
 			cpu.inst_mode = ( cpu.instruction_word & 0x0600 ) >> 9;
 			
 			// decode page number and index register from instruction
-			cpu.inst_index_reg = ( cpu.instruction_word & 0x0100 ) > 8;
+			cpu.inst_index_reg = ( cpu.instruction_word & 0x0100 ) >> 8;
 			cpu.inst_page = ( cpu.instruction_word & 0x00ff );
 			
 			// decode operands from instruction
@@ -493,7 +493,7 @@ void cpu_tick() {
 					bool condition_is_true = 0;
 					switch( cpu.inst_verb ) {
 						case never :   break; // does nothing
-						case always:   condition_is_true = 1; // simple goto
+						case always:   condition_is_true = 1; break; // simple goto
 						case carry:    if ( alu.carry_flag )     { condition_is_true = 1; } break; // if carry flag is set then jump
 						case negative: if ( alu.negative_flag )  { condition_is_true = 1; } break; // if negative flag is set then jump
 						case nocarry:  if ( !alu.carry_flag )    { condition_is_true = 1; } break; // if carry flag is not set then jump
@@ -519,7 +519,7 @@ void cpu_tick() {
 								case xor: alu.output =  alu.input_a ^  alu.input_b; break;
 							}
 						break;
-						case lc: alu.output = cpu.inst_aux_data; // load constant
+						case lc: alu.output = cpu.inst_aux_data; break; // load constant
 						case fc: // register-register arithmetic
 							switch( cpu.inst_verb +8 ) {
 								case add: alu.output =  alu.input_a +  cpu.inst_aux_data; break;
@@ -535,8 +535,8 @@ void cpu_tick() {
 					}
 					regs.file[cpu.reg_output] = alu.output;
 					switch( cpu.inst_verb +8 ) {
-						case add: alu.carry_flag    = ( alu.output & 0xFFFF0000 >> 16 ) > 0; break;
-						case sub: alu.negative_flag = ( alu.output & 0xFFFF0000 >> 16 ) > 0; break;
+						case add: alu.carry_flag    = ( (alu.output & 0xFFFF0000) >> 16 ) > 0; break;
+						case sub: alu.negative_flag = ( (alu.output & 0xFFFF0000) >> 16 ) > 0; break;
 					}
 				break;
 				case 2: // load data from memory to register
@@ -592,7 +592,7 @@ void ppu_tick() {
 			else if( S7_active ) { ppu.layer_1_index = ppu_registers[S7_index]; }
 			else { ppu.layer_1_index = 0x00; } // fallback if no sprites are active
 			ppu.layer_2_index  = (ppu.layer_2_u >> 4) | ( (ppu.layer_2_v & 0x1f0) << 1);
-			ppu.layer_2_offset = (ppu.layer_0_u & 0x0f) | ( ( ppu.layer_0_v & 0x0f ) << 4 );
+			ppu.layer_2_offset = (ppu.layer_2_u & 0x0f) | ( ( ppu.layer_2_v & 0x0f ) << 4 );
 			ppu.layer_3_index  = (ppu.compositor_u >> 3) | ( (ppu.compositor_v & 0xf8) << 2);
 			ppu.layer_3_offset_u = ppu.compositor_u & 0x07;
 			ppu.layer_3_offset_v = ppu.compositor_v & 0x07;
@@ -653,7 +653,7 @@ void ppu_tick() {
 			ppu_mainbuffer[ppu.buffer_address] = ppu.compositor_output_color;
 			
 			// advance compositor coordinates
-			if( ppu.compositor_u = 0xFF ) { ppu.compositor_v++; }
+			if( ppu.compositor_u == 0xFF ) { ppu.compositor_v++; }
 			ppu.compositor_u++;
 
 			// enter standby mode if compositor_uv +1 = render_end
@@ -668,66 +668,6 @@ void ppu_tick() {
 }
 
 int main(int argc, char* argv[]) {
-	// reset all registers in system
-	cpu.microstep = fetch;
-	cpu.pc_page = 0x00;
-	cpu.pc_offset = 0x0008;
-	cpu.instruction_word = 0x0000;
-	cpu.auxillary_word = 0x0000;
-	cpu.inst_single_word = false;
-	cpu.inst_type = 0x00;
-	cpu.inst_verb = 0x00;
-	cpu.inst_mode = 0x00;
-	cpu.inst_index_reg = x;
-	cpu.inst_page = 0x00;
-	cpu.reg_input_a = 0x00;
-	cpu.reg_input_b = 0x00;
-	cpu.reg_output = 0x00;
-	cpu.inst_offset = 0x0000;
-	cpu.inst_aux_data = 0x0000;
-
-	regs.file[a] = 0x0000;
-	regs.file[b] = 0x0000;
-	regs.file[c] = 0x0000;
-	regs.file[d] = 0x0000;
-	regs.file[e] = 0x0000;
-	regs.file[f] = 0x0000;
-	regs.file[x] = 0x0000;
-	regs.file[y] = 0x0000;
-
-	alu.input_a = 0x0000;
-	alu.input_b = 0x0000;
-	alu.output = 0x0000;
-	alu.carry_flag = false;
-	alu.negative_flag = false;
-
-	ppu.is_busy = false;
-	ppu.compositor_step = standby;
-	ppu.layer_0_index = 0x00;
-	ppu.layer_0_offset = 0x00;
-	ppu.layer_0_color = 0x0000;
-	ppu.layer_1_index = 0x00;
-	ppu.layer_1_offset = 0x00;
-	ppu.layer_1_color = 0x0000;
-	ppu.layer_2_index = 0x00;
-	ppu.layer_2_offset = 0x00;
-	ppu.layer_2_color = 0x0000;
-	ppu.layer_3_index = 0x00;
-	ppu.layer_3_offset_u = 0x00;
-	ppu.layer_3_offset_v = 0x00;
-	ppu.layer_3_color = 0x0000;
-	ppu.active_layer = 0;
-	ppu.compositor_u = 0x00;
-	ppu.compositor_v = 0x00;
-	ppu.buffer_address = 0x0000;
-	ppu.layer_0_u = 0x0000;
-	ppu.layer_0_v = 0x0000;
-	ppu.layer_2_u = 0x0000;
-	ppu.layer_2_v = 0x0000;
-	ppu.compositor_tilesheet_address = 0x0000;
-	ppu.compositor_charsheet_address = 0x000;
-	ppu.compositor_output_color = 0x0000;
-	
 	// look for -no-ansi flag in program arguments
 	// alternatively, load specified file as a rom binary into memory space
 	bool load_from_file = false;
@@ -748,13 +688,12 @@ int main(int argc, char* argv[]) {
 	
 	// sets correct target FPS for different display modes
 	// 30 FPS for the graphical version or 5 FPS for the text mode version
-	framerate = enable_ansi? 0.16666667 : 0.2;
+	framerate = enable_ansi? 0.1 : 0.2;
 	
 	rom_loader( load_from_file, user_rom_file ); // rom loader for user programs
 
 	if( enable_ansi ) { printf( "\e[2J" ); } // clears screen
 	
-	bool running = true;
 	do {
 		// update terminal screen with debug processor data
 		// runs the correct update routine for different windows versions
@@ -764,16 +703,14 @@ int main(int argc, char* argv[]) {
 			update_terminal_old();
 		}
 		
-		// cpu_tick(); // advance CPU state machine
+		cpu_tick(); // advance CPU state machine
 		ppu_tick(); // advance PPU state machine
 		
 		proc_cycle_count++; proc_elapsed_time = PROC_TIME; // benchmarking stats
-		cpu.cycle_count = proc_cycle_count & 0xFFFFFF; // update cycle counter
+		cpu.cycle_count = (uint16_t)proc_cycle_count; // update cycle counter
 		
-		if( GetAsyncKeyState( VK_SPACE ) ) {
-			running = false;
-		}
-	} while (running == true);
+		if( GetAsyncKeyState( VK_SPACE ) ) { break; }
+	} while ( true );
 
 	return 0;
 }
