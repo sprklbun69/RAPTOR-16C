@@ -195,10 +195,6 @@ void rom_loader( bool read_from_file, char *rom_file_name ) {
 	if( read_from_file ) {
 		// open file for use
 		FILE *rom_file_ptr = fopen( rom_file_name, "rb" );
-		
-		// reach the end of the file to find its size
-		fseek( rom_file_ptr, 0L, SEEK_END );
-		unsigned int file_size = (unsigned int)ftell( rom_file_ptr );
 		unsigned int position = 0;
 
 		// buffers for reading two bytes at a time
@@ -211,6 +207,8 @@ void rom_loader( bool read_from_file, char *rom_file_name ) {
 			firmware_rom[ (uint16_t)position ] = ((uint8_t)word_buffer[0]) << 8 | ((uint8_t)word_buffer[1]);
 			position++;
 		}
+		
+		fclose( rom_file_ptr );
 		
 	} else {
 		uint16_t hex_input = 0;
