@@ -195,19 +195,17 @@ void rom_loader( bool read_from_file, char *rom_file_name ) {
 	if( read_from_file ) {
 		// open file for use
 		FILE *rom_file_ptr = fopen( rom_file_name, "rb" );
+		// stop if file does not exist
+		if( rom_file_ptr == NULL ) { return; }
+		// designate buffer for two bytes at a time, and a var for the position of the current word
 		unsigned int position = 0;
-
-		// buffers for reading two bytes at a time
 		uint8_t word_buffer[2];
-		
-		// return to start of file to start loading
-		rewind( rom_file_ptr );
-
-		while (fread( word_buffer, sizeof(char), 2, rom_file_ptr ) == 2) {
-			firmware_rom[ (uint16_t)position ] = ((uint8_t)word_buffer[0]) << 8 | ((uint8_t)word_buffer[1]);
+		// read from file on 2 byte increments, and write to ROM the merged word from the two bytes
+		while ((position <= 0xFFFF) && (fread( word_buffer, sizeof(char), 2, rom_file_ptr ) == 2)) {
+			firmware_rom[ position ] = (uint8_t)word_buffer[0] << 8 | (uint8_t)word_buffer[1];
 			position++;
 		}
-		
+		// safely close file
 		fclose( rom_file_ptr );
 		
 	} else {
