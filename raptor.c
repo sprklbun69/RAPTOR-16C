@@ -8,7 +8,7 @@
 
 #include <windows.h>
 
-#define PROC_TIME (float)( clock() ) / (float)( CLOCKS_PER_SEC )
+#define PROC_TIME ((float)( clock() ) / (float)( CLOCKS_PER_SEC ))
 
 // comment line to test git commit
 
@@ -82,10 +82,10 @@ struct PPU {
 	bool is_busy;
 	enum ppu_stages compositor_step;
 
-	uint8_t layer_0_index;
-	uint8_t layer_1_index;
-	uint8_t layer_2_index;
-	uint8_t layer_3_index;
+	uint16_t layer_0_index;
+	uint16_t layer_1_index;
+	uint16_t layer_2_index;
+	uint16_t layer_3_index;
 
 	uint8_t layer_0_offset;
 	uint8_t layer_1_offset;
@@ -125,10 +125,10 @@ uint8_t  ppu_tilemap_1[0x400];    // 1K layer 2 tilemap (32x32)
 uint8_t  ppu_charmap[0x400];      // 1K layer 3 fixed charmap (32x32)
 uint8_t  ppu_charsheet_0[0x400];  // 1K default charsheet (chars 0x00 >> 0x7F)
 uint8_t  ppu_charsheet_1[0x400];  // 1K custom charsheet (chars 0x80 >> 0xFF)
-uint16_t ppu_registers[0x14];     // 20 parameter registers
-// programmable io interface registers
-uint16_t pio_ports[32];           // 32 bytes reserved for MMIO
-uint16_t pio_ddr[2];              // 2 bytes reserved for MMIO
+uint16_t ppu_registers[0x15];     // 20 parameter registers
+// programmable peripheral interface registers
+uint16_t ppi_address;
+uint16_t ppi_data;
 
 // variables for address math
 uint8_t calculated_address_page;
@@ -150,6 +150,8 @@ uint16_t read_from_bus( uint8_t page, uint16_t offset ) {
 	if( page == 0x00 ) { data = firmware_rom[ offset ]; }
 
 	if( page == 0x01 ) {
+		if( offset == 0x0000 ) { data = ppi_address; }
+		if( offset == 0x0001 ) { data = ppi_data; }
 		if( offset == 0x00FF ) { data = cpu.cycle_count; }
 	}
 
@@ -160,7 +162,7 @@ uint16_t read_from_bus( uint8_t page, uint16_t offset ) {
 		if( (offset >= 0x0400) && (offset <= 0x07FF) ) { data = ppu_tilemap_1[ offset & 0x3FF ]; }
 		if( (offset >= 0x0800) && (offset <= 0x0BFF) ) { data = ppu_charmap[ offset & 0x3FF ]; }
 		if( (offset >= 0x0C00) && (offset <= 0x0FFF) ) { data = ppu_charsheet_1[ offset & 0x3FF ]; }
-		if( (offset >= 0x1000) && (offset <= 0x1013) ) { data = ppu_registers[ offset & 0x1F ]; }
+		if( (offset >= 0x1000) && (offset <= 0x1014) ) { data = ppu_registers[ offset & 0x1F ]; }
 	}
 
 	if( (page >= 0x10) && (page <= 0x1F) ) { data = base_ram[ fused_address & 0x0FFFFF ]; }
@@ -173,7 +175,8 @@ void write_to_bus( uint8_t page, uint16_t offset, uint16_t data ) {
 	uint32_t fused_address = (page << 0x10) + offset;
 	// map for writing data
 	if( page == 0x01 ) {
-
+		if( offset == 0x0000 ) { data = ppi_address; }
+		if( offset == 0x0001 ) { data = ppi_data; }
 	}
 
 	if( page == 0x02 ) { ppu_tilesheet[ offset ] = data; }
@@ -184,7 +187,7 @@ void write_to_bus( uint8_t page, uint16_t offset, uint16_t data ) {
 		if( (offset >= 0x0800) && (offset <= 0x0BFF) ) { ppu_charmap[ offset & 0x3FF ] = data; }
 		if( (offset >= 0x0C00) && (offset <= 0x0FFF) ) { ppu_charsheet_1[ offset & 0x3FF ] = data; }
 		if( (offset >= 0x1000) && (offset <= 0x1014) ) { ppu_registers[ offset & 0x1F ] = data; }
-		if( offset == 0x1013 ) { ppu.is_busy = true; } // PPU start-frame signal
+		if( offset == 0x1013 ) { ppu.is_busy = true; } // PPU start-frame signal, data specifies where rendering starts
 	}
 
 	if( (page >= 0x10) && (page <= 0x1F) ) { base_ram[ fused_address & 0x0FFFFF ] = data; }
@@ -227,6 +230,23 @@ void rom_loader( bool read_from_file, char *rom_file_name ) {
 			firmware_rom[ position ] = hex_input;
 		}
 	}
+}
+
+void ppu_charsheet_loader() {
+	// open file for use
+	FILE *rom_file_ptr = fopen( "charsheet_rom.bin", "rb" );
+	// stop if file does not exist
+	if( rom_file_ptr == NULL ) { return; }
+	// designate buffer for two bytes at a time, and a var for the position of the current word
+	unsigned int position = 0;
+	uint8_t word_buffer;
+	// read from file on 2 byte increments, and write to ROM the merged word from the two bytes
+	while ((position <= 0x3FF) && (fread( &word_buffer, 1, 1, rom_file_ptr ) == 1)) {
+		ppu_charsheet_0[ position ] = (uint8_t)word_buffer;
+		position++;
+	}
+	// safely close file
+	fclose( rom_file_ptr );
 }
 
 void print_disassembly() {
@@ -558,7 +578,11 @@ void ppu_tick() {
 	switch( ppu.compositor_step ) {
 		case standby:
 			// wait for start signal to start processing frame data
-			if( ppu.is_busy == true ) { ppu.compositor_step = preload; }
+			if( ppu.is_busy == true ) {
+				ppu.compositor_u = ppu_registers[render_start] & 0xFF;
+				ppu.compositor_v = ppu_registers[render_start] >> 8;
+				ppu.compositor_step = preload;
+			}
 			break;
 		case preload:
 			// update uv coordinates of all layers at the current pixel
@@ -568,39 +592,30 @@ void ppu_tick() {
 			ppu.layer_2_v = ( ppu.compositor_v + (uint8_t)(ppu_registers[L2_pan] >> 8) ) & 0x01ff;
 			
 			// update tile indexes and offsets of all layers
-			ppu.layer_0_index  = (ppu.layer_0_u >> 4) | ( (ppu.layer_0_v & 0x1f0) << 1);
+			ppu.layer_0_index  = ppu_tilemap_0[ (ppu.layer_0_u >> 4) | ( (ppu.layer_0_v & 0x1f0) << 1) ];
 			ppu.layer_0_offset = (ppu.layer_0_u & 0x0f) | ( ( ppu.layer_0_v & 0x0f ) << 4 );
 			
 			// checking the boundaries of all sprites
-			bool S0_active = (ppu.compositor_u >= (ppu_registers[S0_coords] & 0xFF) ) && (ppu.compositor_u < ( (ppu_registers[S0_coords] & 0xFF) + 0x10 ) ) && (ppu.compositor_v >= (ppu_registers[S0_coords] >> 8) ) && (ppu.compositor_v < ( (ppu_registers[S0_coords] >> 15) + 0x10 ) );
-			bool S1_active = (ppu.compositor_u >= (ppu_registers[S1_coords] & 0xFF) ) && (ppu.compositor_u < ( (ppu_registers[S1_coords] & 0xFF) + 0x10 ) ) && (ppu.compositor_v >= (ppu_registers[S1_coords] >> 8) ) && (ppu.compositor_v < ( (ppu_registers[S1_coords] >> 15) + 0x10 ) );
-			bool S2_active = (ppu.compositor_u >= (ppu_registers[S2_coords] & 0xFF) ) && (ppu.compositor_u < ( (ppu_registers[S2_coords] & 0xFF) + 0x10 ) ) && (ppu.compositor_v >= (ppu_registers[S2_coords] >> 8) ) && (ppu.compositor_v < ( (ppu_registers[S2_coords] >> 15) + 0x10 ) );
-			bool S3_active = (ppu.compositor_u >= (ppu_registers[S3_coords] & 0xFF) ) && (ppu.compositor_u < ( (ppu_registers[S3_coords] & 0xFF) + 0x10 ) ) && (ppu.compositor_v >= (ppu_registers[S3_coords] >> 8) ) && (ppu.compositor_v < ( (ppu_registers[S3_coords] >> 15) + 0x10 ) );
-			bool S4_active = (ppu.compositor_u >= (ppu_registers[S4_coords] & 0xFF) ) && (ppu.compositor_u < ( (ppu_registers[S4_coords] & 0xFF) + 0x10 ) ) && (ppu.compositor_v >= (ppu_registers[S4_coords] >> 8) ) && (ppu.compositor_v < ( (ppu_registers[S4_coords] >> 15) + 0x10 ) );
-			bool S5_active = (ppu.compositor_u >= (ppu_registers[S5_coords] & 0xFF) ) && (ppu.compositor_u < ( (ppu_registers[S5_coords] & 0xFF) + 0x10 ) ) && (ppu.compositor_v >= (ppu_registers[S5_coords] >> 8) ) && (ppu.compositor_v < ( (ppu_registers[S5_coords] >> 15) + 0x10 ) );
-			bool S6_active = (ppu.compositor_u >= (ppu_registers[S6_coords] & 0xFF) ) && (ppu.compositor_u < ( (ppu_registers[S6_coords] & 0xFF) + 0x10 ) ) && (ppu.compositor_v >= (ppu_registers[S6_coords] >> 8) ) && (ppu.compositor_v < ( (ppu_registers[S6_coords] >> 15) + 0x10 ) );
-			bool S7_active = (ppu.compositor_u >= (ppu_registers[S7_coords] & 0xFF) ) && (ppu.compositor_u < ( (ppu_registers[S7_coords] & 0xFF) + 0x10 ) ) && (ppu.compositor_v >= (ppu_registers[S7_coords] >> 8) ) && (ppu.compositor_v < ( (ppu_registers[S7_coords] >> 15) + 0x10 ) );
-			
-			// S0 = top of sprite stack
-			if( S0_active )      { ppu.layer_1_index = ppu_registers[S0_index]; }
-			else if( S1_active ) { ppu.layer_1_index = ppu_registers[S1_index]; }
-			else if( S2_active ) { ppu.layer_1_index = ppu_registers[S2_index]; }
-			else if( S3_active ) { ppu.layer_1_index = ppu_registers[S3_index]; }
-			else if( S4_active ) { ppu.layer_1_index = ppu_registers[S4_index]; }
-			else if( S5_active ) { ppu.layer_1_index = ppu_registers[S5_index]; }
-			else if( S6_active ) { ppu.layer_1_index = ppu_registers[S6_index]; }
-			else if( S7_active ) { ppu.layer_1_index = ppu_registers[S7_index]; }
-			else { ppu.layer_1_index = 0x00; } // fallback if no sprites are active
-			ppu.layer_2_index  = (ppu.layer_2_u >> 4) | ( (ppu.layer_2_v & 0x1f0) << 1);
+			bool S_active[8] = { false };
+
+			// sets fallback value in case none is active
+			ppu.layer_1_index = 0x00;
+			ppu.layer_1_offset = 0x00;
+			// iterates through every sprite in the stack in bottom-up direction (S7-S0)
+			for( int i = 7; i >=  0; i-- ) {
+				S_active[i] = (ppu.compositor_u >= (ppu_registers[S0_coords +i] & 0xFF) ) && (ppu.compositor_u < ( (ppu_registers[S0_coords +i] & 0xFF) + 0x10 ) ) && (ppu.compositor_v >= (ppu_registers[S0_coords +i] >> 8) ) && (ppu.compositor_v < ( (ppu_registers[S0_coords +i] >> 8) + 0x10 ) );
+				if( S_active[i] ) {
+					ppu.layer_1_index = ppu_registers[S0_index +i] & 0xFF;
+					ppu.layer_1_offset = ((ppu.compositor_u - (ppu_registers[S0_coords +i] & 0xF)) & 0xF) | (((ppu.compositor_v - (ppu_registers[S0_coords +i] >> 8)) & 0xF) << 4);
+				}
+			}
+
+			ppu.layer_2_index  = ppu_tilemap_1 [ (ppu.layer_2_u >> 4) | ( (ppu.layer_2_v & 0x1f0) << 1) ];
 			ppu.layer_2_offset = (ppu.layer_2_u & 0x0f) | ( ( ppu.layer_2_v & 0x0f ) << 4 );
-			ppu.layer_3_index  = (ppu.compositor_u >> 3) | ( (ppu.compositor_v & 0xf8) << 2);
+			ppu.layer_3_index  = ppu_charmap[ (ppu.compositor_u >> 3) | ( (ppu.compositor_v & 0xf8) << 2) ];
 			ppu.layer_3_offset_u = ppu.compositor_u & 0x07;
 			ppu.layer_3_offset_v = ppu.compositor_v & 0x07;
 			
-			// advance to next step
-			ppu.compositor_step = evaluate;
-			break;
-		case evaluate:
 			// prioritizes top layer with non-zero tile index
 			if( ppu.layer_3_index != 0 )       { ppu.active_layer = 3; }
 			else if ( ppu.layer_2_index != 0 ) { ppu.active_layer = 2; }
@@ -608,25 +623,34 @@ void ppu_tick() {
 			else if ( ppu.layer_0_index != 0 ) { ppu.active_layer = 0; }
 			else { ppu.active_layer = 0; } // fallback if no layers are active
 
+			// advance to next step
+			ppu.compositor_step = evaluate;
+
+			break;
+
+		case evaluate:
 			// retrieve pixel color data at current coordinates
 			// layer 3 gets special treatment because it is a different tilesheet format
 			if( ppu.active_layer == 3 ) {
 				// compute address of pixel being requested
-				ppu.compositor_charsheet_address = ( (ppu.layer_3_index & 0xf0) << 7) | (ppu.layer_3_offset_v << 4) | (ppu.layer_3_index & 0x0f);
+				ppu.compositor_charsheet_address = ((ppu.layer_3_index & 0x7F) << 3) | ppu.layer_3_offset_v;
 				
 				// read from correct charmap according to the MSB of L3_index and L3_color
+				uint8_t L3_current_row = 0x00;
+				
 				if( ppu.layer_3_index >> 7 == 1 ) {
 					if( ppu_registers[L3_color] >> 15 == 1) {
 						// use user-defined charmap
-						ppu.compositor_output_color = ppu_charsheet_1[ppu.compositor_charsheet_address];
+						L3_current_row = ppu_charsheet_1[ppu.compositor_charsheet_address];
 					} else {
 						// use inverted version of default charmap
-						ppu.compositor_output_color = ~ppu_charsheet_0[ppu.compositor_charsheet_address];
+						L3_current_row = ~ppu_charsheet_0[ppu.compositor_charsheet_address];
 					}
 				} else {
 					// use default charmap
-					ppu.compositor_output_color = ppu_charsheet_0[ppu.compositor_charsheet_address];
+					L3_current_row = ppu_charsheet_0[ppu.compositor_charsheet_address];
 				}
+				ppu.compositor_output_color = ((L3_current_row >> (7 - ppu.layer_3_offset_u)) & 1)? ppu_registers[L3_color] & 0x7FFF :0x0000;
 			} else {
 				// compute address of pixel being requested
 				switch( ppu.active_layer ) {
@@ -657,7 +681,7 @@ void ppu_tick() {
 			ppu.compositor_u++;
 
 			// enter standby mode if compositor_uv +1 = render_end
-			if( (ppu.buffer_address +1) == ppu_registers[render_end] ) {
+			if( (uint16_t)(ppu.buffer_address +1) == ppu_registers[render_end] ) {
 				ppu.compositor_step = standby;
 				ppu.is_busy = false;
 			} else {
@@ -668,30 +692,35 @@ void ppu_tick() {
 }
 
 int main(int argc, char* argv[]) {
+	cpu.pc_page   = 0x03;
+	cpu.pc_offset = 0x1000;
+
 	// look for -no-ansi flag in program arguments
 	// alternatively, load specified file as a rom binary into memory space
 	bool load_from_file = false;
-	char *user_rom_file;
-	
+	char *user_rom_file = NULL;
 	bool enable_ansi = true;
 	if( argc > 1 ) {
-		// if first argument is "-no-ansi"
-		if( strcmp( argv[1], "-no-ansi" ) == 0 ) {
-			// disable escape sequence usage
-			enable_ansi = false;
-		} else {
-			// toggle flag for rom_loader to load from file instead
-			load_from_file = true;
-			user_rom_file = argv[1];
+		for( int i = 1; i < argc; i++ ) {
+			if( strcmp( argv[i], "-no-ansi" ) == 0 ) {
+				// disable escape sequence usage
+				enable_ansi = false;
+			} else {
+				// toggle flag for rom_loader to load from file instead
+				load_from_file = true;
+				user_rom_file = argv[i];
+			}
 		}
 	}
 	
 	// sets correct target FPS for different display modes
-	// 30 FPS for the graphical version or 5 FPS for the text mode version
+	// 10 FPS for the graphical version or 5 FPS for the text mode version
 	framerate = enable_ansi? 0.1 : 0.2;
 	
 	rom_loader( load_from_file, user_rom_file ); // rom loader for user programs
 
+	ppu_charsheet_loader();
+	
 	if( enable_ansi ) { printf( "\e[2J" ); } // clears screen
 	
 	do {
@@ -703,7 +732,7 @@ int main(int argc, char* argv[]) {
 			update_terminal_old();
 		}
 		
-		cpu_tick(); // advance CPU state machine
+		// cpu_tick(); // advance CPU state machine
 		ppu_tick(); // advance PPU state machine
 		
 		proc_cycle_count++; proc_elapsed_time = PROC_TIME; // benchmarking stats
