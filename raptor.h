@@ -1,3 +1,5 @@
+#define PROC_TIME ((float)( clock() ) / (float)( CLOCKS_PER_SEC ))
+
 // processor architecture definition; syntactic sugar for numbers
 enum stages     { fetch, fetch_aux, execute };
 enum ppu_stages { standby, preload, evaluate, advance };
@@ -98,3 +100,34 @@ struct PPU {
 	uint16_t compositor_charsheet_address;
 	uint16_t compositor_output_color;
 };
+
+// allocate memory space for devices on the system bus
+// base system hardware
+extern uint16_t firmware_rom[0x10000];  // 64K firmware (readonly at runtime)
+extern uint16_t base_ram[0x100000];     // 1M base ram
+// picture processor unit vram
+extern uint16_t ppu_mainbuffer[0x10000]; // 64K 256x256 screen buffer (inaccessible via bus, read by frontend)
+extern uint16_t ppu_tilesheet[0x10000];  // 64K PPU tilesheet
+extern uint8_t  ppu_tilemap_0[0x400];    // 1K layer 0 tilemap (32x32)
+extern uint8_t  ppu_tilemap_1[0x400];    // 1K layer 2 tilemap (32x32)
+extern uint8_t  ppu_charmap[0x400];      // 1K layer 3 fixed charmap (32x32)
+extern uint8_t  ppu_charsheet_0[0x400];  // 1K default charsheet (chars 0x00 >> 0x7F)
+extern uint8_t  ppu_charsheet_1[0x400];  // 1K custom charsheet (chars 0x80 >> 0xFF)
+extern uint16_t ppu_registers[0x15];     // 20 parameter registers
+// programmable peripheral interface registers
+extern uint16_t ppi_address;
+extern uint16_t ppi_data;
+
+// variables for address math
+extern uint8_t calculated_address_page;
+extern uint16_t calculated_address_offset;
+
+// benchmarking statistics
+extern float timer_old;
+extern float timer_new;
+extern uint64_t proc_cycle_count;
+extern float proc_elapsed_time;
+extern float framerate;
+
+void update_terminal_old();
+void update_terminal();

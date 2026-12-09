@@ -10,41 +10,34 @@
 
 #include "raptor.h"
 
-#define PROC_TIME ((float)( clock() ) / (float)( CLOCKS_PER_SEC ))
-
 // create structures from prototypes as defined in raptor.h
 struct Decoder cpu;
 struct Registers regs;
 struct ALU alu;
 struct PPU ppu;
 
-// allocate memory space for devices on the system bus
-// base system hardware
-uint16_t firmware_rom[0x10000];  // 64K firmware (readonly at runtime)
-uint16_t base_ram[0x100000];     // 1M base ram
-// picture processor unit vram
-uint16_t ppu_mainbuffer[0x10000]; // 64K 256x256 screen buffer (inaccessible via bus, read by frontend)
-uint16_t ppu_tilesheet[0x10000];  // 64K PPU tilesheet
-uint8_t  ppu_tilemap_0[0x400];    // 1K layer 0 tilemap (32x32)
-uint8_t  ppu_tilemap_1[0x400];    // 1K layer 2 tilemap (32x32)
-uint8_t  ppu_charmap[0x400];      // 1K layer 3 fixed charmap (32x32)
-uint8_t  ppu_charsheet_0[0x400];  // 1K default charsheet (chars 0x00 >> 0x7F)
-uint8_t  ppu_charsheet_1[0x400];  // 1K custom charsheet (chars 0x80 >> 0xFF)
-uint16_t ppu_registers[0x15];     // 20 parameter registers
-// programmable peripheral interface registers
-uint16_t ppi_address;
-uint16_t ppi_data;
-
-// variables for address math
-uint8_t calculated_address_page;
-uint16_t calculated_address_offset;
-
-// benchmarking statistics
 float timer_old = 0;
 float timer_new = 0;
 uint64_t proc_cycle_count = 0;
 float proc_elapsed_time = 0;
-float framerate;
+float framerate = 0.3;
+
+// initialize all memory regions of devices on the bus
+uint16_t firmware_rom[0x10000] = { 0 };
+uint16_t base_ram[0x100000] = { 0 };
+uint16_t ppu_mainbuffer[0x10000] = { 0 };
+uint16_t ppu_tilesheet[0x10000] = { 0 };
+uint8_t  ppu_tilemap_0[0x400] = { 0 };
+uint8_t  ppu_tilemap_1[0x400] = { 0 };
+uint8_t  ppu_charmap[0x400] = { 0 };
+uint8_t  ppu_charsheet_0[0x400] = { 0 };
+uint8_t  ppu_charsheet_1[0x400] = { 0 };
+uint16_t ppu_registers[0x15] = { 0 };
+uint16_t ppi_address = 0x0000;
+uint16_t ppi_data = 0x0000;
+
+uint8_t calculated_address_page = 0x00;
+uint16_t calculated_address_offset = 0x0000;
 
 // address decoding logic for reading data from the correct device
 uint16_t read_from_bus( uint8_t page, uint16_t offset ) {
@@ -596,27 +589,13 @@ void ppu_tick() {
 	}
 }
 
+void count_cycles() {
+	proc_cycle_count++;
+	proc_elapsed_time = PROC_TIME; // benchmarking stats
+	cpu.cycle_count = (uint16_t)proc_cycle_count; // update cycle counter
+}
+/*
 int main(int argc, char* argv[]) {
-	// default configs for program
-	bool load_from_file = false;
-	bool enable_ansi = true;
-
-	// look for -no-ansi flag in program arguments
-	// alternatively, load specified file as a rom binary into memory space
-	char *user_rom_file = NULL;
-	if( argc > 1 ) {
-		for( int i = 1; i < argc; i++ ) {
-			if( strcmp( argv[i], "-no-ansi" ) == 0 ) {
-				// disable escape sequence usage
-				enable_ansi = false;
-			} else {
-				// toggle flag for rom_loader to load from file instead
-				load_from_file = true;
-				user_rom_file = argv[i];
-			}
-		}
-	}
-	
 	// sets correct target FPS for different display modes
 	// 10 FPS for the graphical version or 5 FPS for the text mode version
 	framerate = enable_ansi? 0.1 : 0.2;
@@ -638,12 +617,9 @@ int main(int argc, char* argv[]) {
 		
 		cpu_tick(); // advance CPU state machine
 		ppu_tick(); // advance PPU state machine
-		
-		proc_cycle_count++; proc_elapsed_time = PROC_TIME; // benchmarking stats
-		cpu.cycle_count = (uint16_t)proc_cycle_count; // update cycle counter
-		
+
 		if( GetAsyncKeyState( VK_SPACE ) ) { break; }
 	} while ( true );
 
 	return 0;
-}
+}*/
