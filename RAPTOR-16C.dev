@@ -19,7 +19,7 @@ ObjectOutput=
 LogOutput=
 LogOutputEnabled=0
 OverrideOutput=0
-OverrideOutputName=
+OverrideOutputName=RAPTOR-16C.exe
 HostApplication=
 UseCustomMakefile=0
 CustomMakefile=
@@ -39,14 +39,14 @@ Build=0
 LanguageID=1033
 CharsetID=1252
 CompanyName=
-FileVersion=
+FileVersion=1.0.0.0
 FileDescription=Developed using the Dev-C++ IDE
 InternalName=
 LegalCopyright=
 LegalTrademarks=
 OriginalFilename=
 ProductName=
-ProductVersion=
+ProductVersion=1.0.0.0
 AutoIncBuildNr=0
 SyncProduct=1
 
@@ -58,7 +58,7 @@ Compile=1
 Link=1
 Priority=1000
 OverrideBuildCmd=0
-BuildCmd=
+BuildCmd=$(CC) -c raptor.c -o raptor.o $(CFLAGS)
 
 [Unit2]
 FileName=raptor.h
@@ -89,7 +89,7 @@ OverrideBuildCmd=0
 BuildCmd=
 
 [Unit5]
-FileName=Untitled1.c
+FileName=raptor_sdl.c
 CompileCpp=0
 Folder=
 Compile=1
