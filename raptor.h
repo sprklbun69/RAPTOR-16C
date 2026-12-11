@@ -106,7 +106,7 @@ struct PPU {
 extern uint16_t firmware_rom[0x10000];  // 64K firmware (readonly at runtime)
 extern uint16_t base_ram[0x100000];     // 1M base ram
 // picture processor unit vram
-extern uint16_t ppu_mainbuffer[0x10000]; // 64K 256x256 screen buffer (inaccessible via bus, read by frontend)
+extern uint32_t ppu_mainbuffer[0x10000]; // 64K 256x256 screen buffer (inaccessible via bus, read by frontend)
 extern uint16_t ppu_tilesheet[0x10000];  // 64K PPU tilesheet
 extern uint8_t  ppu_tilemap_0[0x400];    // 1K layer 0 tilemap (32x32)
 extern uint8_t  ppu_tilemap_1[0x400];    // 1K layer 2 tilemap (32x32)

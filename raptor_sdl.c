@@ -84,7 +84,7 @@ SDL_AppResult SDL_AppIterate(void *appstate) {
 
 		SDL_RenderClear(renderer);
 
-		SDL_UpdateTexture( screen_tex, NULL, ppu_mainbuffer, 256 * sizeof(uint16_t) );
+		SDL_UpdateTexture( screen_tex, NULL, ppu_mainbuffer, 256 * sizeof(uint32_t) );
 		SDL_RenderTexture( renderer, screen_tex, NULL, NULL );
 		SDL_RenderPresent( renderer );
 	}

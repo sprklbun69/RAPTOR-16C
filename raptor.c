@@ -25,7 +25,7 @@ float framerate = 0.3;
 // initialize all memory regions of devices on the bus
 uint16_t firmware_rom[0x10000] = { 0 };
 uint16_t base_ram[0x100000] = { 0 };
-uint16_t ppu_mainbuffer[0x10000] = { 0 };
+uint32_t ppu_mainbuffer[0x10000] = { 0 };
 uint16_t ppu_tilesheet[0x10000] = { 0 };
 uint8_t  ppu_tilemap_0[0x400] = { 0 };
 uint8_t  ppu_tilemap_1[0x400] = { 0 };
@@ -138,7 +138,7 @@ void ppu_charsheet_loader() {
 	// designate buffer for two bytes at a time, and a var for the position of the current word
 	unsigned int position = 0;
 	uint8_t word_buffer;
-	// read from file on 2 byte increments, and write to ROM the merged word from the two bytes
+	// read 1 byte of rom file and writing to ROM
 	while ((position <= 0x3FF) && (fread( &word_buffer, 1, 1, rom_file_ptr ) == 1)) {
 		ppu_charsheet_0[ position ] = (uint8_t)word_buffer;
 		position++;
@@ -508,11 +508,11 @@ void ppu_tick() {
 				}
 			}
 
-			ppu.layer_2_index  = ppu_tilemap_1 [ (ppu.layer_2_u >> 4) | ( (ppu.layer_2_v & 0x1f0) << 1) ];
+			ppu.layer_2_index  = ppu_tilemap_1[ (ppu.layer_2_u >> 4) | ( (ppu.layer_2_v & 0x1f0) << 1) ];
 			ppu.layer_2_offset = (ppu.layer_2_u & 0x0f) | ( ( ppu.layer_2_v & 0x0f ) << 4 );
 			ppu.layer_3_index  = ppu_charmap[ (ppu.compositor_u >> 3) | ( (ppu.compositor_v & 0xf8) << 2) ];
-			ppu.layer_3_offset_u = ppu.compositor_u & 0x07;
-			ppu.layer_3_offset_v = ppu.compositor_v & 0x07;
+			ppu.layer_3_offset_u = ppu.compositor_u % 8;
+			ppu.layer_3_offset_v = ppu.compositor_v % 8;
 			
 			// prioritizes top layer with non-zero tile index
 			if( ppu.layer_3_index != 0 )       { ppu.active_layer = 3; }
@@ -531,12 +531,12 @@ void ppu_tick() {
 			// layer 3 gets special treatment because it is a different tilesheet format
 			if( ppu.active_layer == 3 ) {
 				// compute address of pixel being requested
-				ppu.compositor_charsheet_address = ((ppu.layer_3_index & 0x7F) << 3) | ppu.layer_3_offset_v;
+				ppu.compositor_charsheet_address = ((ppu.layer_3_index & 0x70) << 3) | (ppu.layer_3_offset_v << 4) | (ppu.layer_3_index & 0xF);
 				
 				// read from correct charmap according to the MSB of L3_index and L3_color
 				uint8_t L3_current_row = 0x00;
 				
-				if( ppu.layer_3_index >> 7 == 1 ) {
+				if( (ppu.layer_3_index >> 7) == 1 ) {
 					if( ppu_registers[L3_color] >> 15 == 1) {
 						// use user-defined charmap
 						L3_current_row = ppu_charsheet_1[ppu.compositor_charsheet_address];
@@ -548,7 +548,7 @@ void ppu_tick() {
 					// use default charmap
 					L3_current_row = ppu_charsheet_0[ppu.compositor_charsheet_address];
 				}
-				ppu.compositor_output_color = ((L3_current_row >> (7 - ppu.layer_3_offset_u)) & 1)? ppu_registers[L3_color] & 0x7FFF :0x0000;
+				ppu.compositor_output_color = ((L3_current_row >> (7 - ppu.layer_3_offset_u)) & 0x1)? ppu_registers[L3_color] & 0x7FFF :0x0000;
 			} else {
 				// compute address of pixel being requested
 				switch( ppu.active_layer ) {
@@ -572,7 +572,18 @@ void ppu_tick() {
 		case advance:
 			// calculate pixel address and write processed pixel to framebuffer
 			ppu.buffer_address = (ppu.compositor_v << 8) | ppu.compositor_u;
-			ppu_mainbuffer[ppu.buffer_address] = ppu.compositor_output_color;
+			// separate the color channels within ppu's output word
+			uint8_t red = ppu.compositor_output_color & 0x1F;
+			uint8_t green = (ppu.compositor_output_color >> 5) & 0x1F; 
+			uint8_t blue = (ppu.compositor_output_color >> 10) & 0x1F;
+			// expand the 5-bit components into 8 bits
+			red = (red << 3) | (red >> 2);
+			green = (green << 3) | (green >> 2);
+			blue = (blue << 3) | (blue>> 2);
+			// repack the components into a new 32 bit value compatible with SDL frame buffer format
+			uint32_t output_color_32b = (0xFF << 24) | (red << 16) | (green << 8) | blue;
+			// write value to buffer
+			ppu_mainbuffer[ppu.buffer_address] = output_color_32b;
 			
 			// advance compositor coordinates
 			if( ppu.compositor_u == 0xFF ) { ppu.compositor_v++; }
