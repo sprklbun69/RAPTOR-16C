@@ -13,6 +13,7 @@ SDL_Texture* screen_tex = NULL;
 // default configs for program behavior
 bool load_from_file = false;
 bool enable_ansi = true;
+bool enable_video = true;
 
 SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[]) {
     // look for -no-ansi flag in program arguments
@@ -23,6 +24,9 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[]) {
 			if( strcmp( argv[i], "-no-ansi" ) == 0 ) {
 				// disable escape sequence usage
 				enable_ansi = false;
+			} else if( strcmp( argv[i], "-no-video" ) == 0 ) {
+				// disable video output initialization and rendering
+				enable_video = false;
 			} else {
 				// toggle flag for rom_loader to load from file instead
 				load_from_file = true;
@@ -36,22 +40,24 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[]) {
 	ppu_charsheet_loader();
 
 	if( enable_ansi ) { printf( "\e[2J" ); } // clears screen
-		
-	if (!SDL_Init(SDL_INIT_VIDEO)) {
-        SDL_Log("Couldn't initialize SDL: %s", SDL_GetError());
-        return SDL_APP_FAILURE;
-    }
 
-    if (!SDL_CreateWindowAndRenderer("RAPTOR-16C video output", 512, 512, SDL_WINDOW_RESIZABLE, &window, &renderer)) {
-        SDL_Log("Couldn't create window/renderer: %s", SDL_GetError());
-        return SDL_APP_FAILURE;
-    }
-    SDL_SetRenderLogicalPresentation(renderer, 512, 512, SDL_LOGICAL_PRESENTATION_LETTERBOX);
+	if( enable_video ) {
+		if (!SDL_Init(SDL_INIT_VIDEO)) {
+    	    SDL_Log("Couldn't initialize SDL: %s", SDL_GetError());
+    	    return SDL_APP_FAILURE;
+    	}
+
+    	if (!SDL_CreateWindowAndRenderer("RAPTOR-16C video output", 512, 512, SDL_WINDOW_RESIZABLE, &window, &renderer)) {
+    	    SDL_Log("Couldn't create window/renderer: %s", SDL_GetError());
+    	    return SDL_APP_FAILURE;
+    	}
+    	SDL_SetRenderLogicalPresentation(renderer, 512, 512, SDL_LOGICAL_PRESENTATION_LETTERBOX);
     
-	screen_tex = SDL_CreateTexture( renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, 256, 256 );
+		screen_tex = SDL_CreateTexture( renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, 256, 256 );
 	
-	SDL_SetTextureScaleMode( screen_tex, SDL_SCALEMODE_NEAREST );
-	SDL_SetWindowFullscreen( window, false );
+		SDL_SetTextureScaleMode( screen_tex, SDL_SCALEMODE_NEAREST );
+		SDL_SetWindowFullscreen( window, false );
+	}
 
     return SDL_APP_CONTINUE;  /* carry on with the program! */
 }
@@ -66,12 +72,13 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event) {
 
 /* This function runs once per frame, and is the heart of the program. */
 SDL_AppResult SDL_AppIterate(void *appstate) {
-	SDL_RenderClear(renderer);
+	if( enable_video ) {
+		SDL_RenderClear(renderer);
 
-	SDL_UpdateTexture( screen_tex, NULL, ppu_mainbuffer, 256 * sizeof(uint16_t) );
-	SDL_RenderTexture( renderer, screen_tex, NULL, NULL );
-	SDL_RenderPresent( renderer );
-
+		SDL_UpdateTexture( screen_tex, NULL, ppu_mainbuffer, 256 * sizeof(uint16_t) );
+		SDL_RenderTexture( renderer, screen_tex, NULL, NULL );
+		SDL_RenderPresent( renderer );
+	}
 	if( enable_ansi ) { update_terminal(); }
 	else              { update_terminal_old(); }
 
