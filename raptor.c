@@ -24,7 +24,9 @@ float framerate = 0.3;
 
 // initialize all memory regions of devices on the bus
 uint16_t firmware_rom[0x10000] = { 0 };
+uint16_t cartridge_rom[0x40000] = { 0 };
 uint16_t base_ram[0x100000] = { 0 };
+
 uint32_t ppu_mainbuffer[0x10000] = { 0 };
 uint16_t ppu_tilesheet[0x10000] = { 0 };
 uint8_t  ppu_tilemap_0[0x400] = { 0 };
@@ -33,6 +35,7 @@ uint8_t  ppu_charmap[0x400] = { 0 };
 uint8_t  ppu_charsheet_0[0x400] = { 0 };
 uint8_t  ppu_charsheet_1[0x400] = { 0 };
 uint16_t ppu_registers[0x15] = { 0 };
+
 uint16_t ppi_address = 0x0000;
 uint16_t ppi_data = 0x0000;
 
@@ -62,6 +65,8 @@ uint16_t read_from_bus( uint8_t page, uint16_t offset ) {
 		if( (offset >= 0x0C00) && (offset <= 0x0FFF) ) { data = ppu_charsheet_1[ offset & 0x3FF ]; }
 		if( (offset >= 0x1000) && (offset <= 0x1014) ) { data = ppu_registers[ offset & 0x1F ]; }
 	}
+
+	if( (page >= 0x04) && (page <= 0x07) ) { data = cartridge_rom[ offset ]; }
 
 	if( (page >= 0x10) && (page <= 0x1F) ) { data = base_ram[ fused_address & 0x0FFFFF ]; }
 
@@ -102,8 +107,8 @@ void rom_loader( bool read_from_file, char *rom_file_name ) {
 		unsigned int position = 0;
 		uint8_t word_buffer[2];
 		// read from file on 2 byte increments, and write to ROM the merged word from the two bytes
-		while ((position <= 0xFFFF) && (fread( word_buffer, sizeof(char), 2, rom_file_ptr ) == 2)) {
-			firmware_rom[ position ] = (uint8_t)word_buffer[0] << 8 | (uint8_t)word_buffer[1];
+		while ((position <= 0x3FFFF) && (fread( word_buffer, sizeof(char), 2, rom_file_ptr ) == 2)) {
+			cartridge_rom[ position ] = (uint8_t)word_buffer[0] << 8 | (uint8_t)word_buffer[1];
 			position++;
 		}
 		// safely close file
@@ -128,6 +133,23 @@ void rom_loader( bool read_from_file, char *rom_file_name ) {
 			firmware_rom[ position ] = hex_input;
 		}
 	}
+}
+
+void firmware_loader() {
+	// open file for use
+	FILE *rom_file_ptr = fopen( "firmware_rom.bin", "rb" );
+	// stop if file does not exist
+	if( rom_file_ptr == NULL ) { return; }
+	// designate buffer for two bytes at a time, and a var for the position of the current word
+	unsigned int position = 0;
+	uint8_t word_buffer[2];
+	// read from file on 2 byte increments, and write to ROM the merged word from the two bytes
+	while ((position <= 0xFFFF) && (fread( word_buffer, sizeof(char), 2, rom_file_ptr ) == 2)) {
+		firmware_rom[ position ] = (uint8_t)word_buffer[0] << 8 | (uint8_t)word_buffer[1];
+		position++;
+	}
+	// safely close file
+	fclose( rom_file_ptr );
 }
 
 void ppu_charsheet_loader() {

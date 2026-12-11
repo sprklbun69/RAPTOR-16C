@@ -103,7 +103,8 @@ struct PPU {
 
 // allocate memory space for devices on the system bus
 // base system hardware
-extern uint16_t firmware_rom[0x10000];  // 64K firmware (readonly at runtime)
+extern uint16_t firmware_rom[0x10000];  // 64K firmware rom (readonly)
+extern uint16_t cartridge_rom[0x40000];  // 256K cartridge rom (readonly)
 extern uint16_t base_ram[0x100000];     // 1M base ram
 // picture processor unit vram
 extern uint32_t ppu_mainbuffer[0x10000]; // 64K 256x256 screen buffer (inaccessible via bus, read by frontend)
@@ -133,6 +134,7 @@ void update_terminal_old();
 void update_terminal();
 
 void rom_loader( bool read_from_file, char *rom_file_name );
+void firmware_loader();
 void ppu_charsheet_loader();
 
 void next_cycle();
