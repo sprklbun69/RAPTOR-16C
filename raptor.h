@@ -135,6 +135,5 @@ void update_terminal();
 void rom_loader( bool read_from_file, char *rom_file_name );
 void ppu_charsheet_loader();
 
-void cpu_tick();
-void ppu_tick();
+void next_cycle();
 void count_cycles();

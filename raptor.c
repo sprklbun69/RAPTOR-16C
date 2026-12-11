@@ -589,38 +589,15 @@ void ppu_tick() {
 	}
 }
 
+// function that updates statistics for display
 void count_cycles() {
 	proc_cycle_count++;
 	proc_elapsed_time = PROC_TIME; // benchmarking stats
 	cpu.cycle_count = (uint16_t)proc_cycle_count; // update cycle counter
 }
 
-/* reference to build to the sdl side
-int main(int argc, char* argv[]) {
-	// sets correct target FPS for different display modes
-	// 10 FPS for the graphical version or 5 FPS for the text mode version
-	framerate = enable_ansi? 0.1 : 0.2;
-	
-	rom_loader( load_from_file, user_rom_file ); // rom loader for user programs
-
-	ppu_charsheet_loader();
-	
-	if( enable_ansi ) { printf( "\e[2J" ); } // clears screen
-	
-	do {
-		// update terminal screen with debug processor data
-		// runs the correct update routine for different windows versions
-		if( enable_ansi ) {
-			update_terminal();
-		} else {
-			update_terminal_old();
-		}
-		
-		cpu_tick(); // advance CPU state machine
-		ppu_tick(); // advance PPU state machine
-
-		if( GetAsyncKeyState( VK_SPACE ) ) { break; }
-	} while ( true );
-
-	return 0;
-}*/
+// function to update everything that runs on the main clock
+void next_cycle() {
+	cpu_tick(); // advance CPU state machine
+	ppu_tick(); // advance PPU state machine
+}

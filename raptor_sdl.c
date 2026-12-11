@@ -91,8 +91,7 @@ SDL_AppResult SDL_AppIterate(void *appstate) {
 	if( enable_ansi ) { update_terminal(); }
 	else              { update_terminal_old(); }
 
-	cpu_tick(); // advance CPU state machine
-	ppu_tick(); // advance PPU state machine
+	next_cycle();
 
 	count_cycles();
 	
