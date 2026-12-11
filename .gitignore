@@ -53,3 +53,4 @@ dkms.conf
 
 # misc. windows files
 *.lnk
+*.bak
