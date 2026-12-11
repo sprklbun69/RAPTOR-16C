@@ -131,3 +131,10 @@ extern float framerate;
 
 void update_terminal_old();
 void update_terminal();
+
+void rom_loader( bool read_from_file, char *rom_file_name );
+void ppu_charsheet_loader();
+
+void cpu_tick();
+void ppu_tick();
+void count_cycles();

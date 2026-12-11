@@ -594,7 +594,8 @@ void count_cycles() {
 	proc_elapsed_time = PROC_TIME; // benchmarking stats
 	cpu.cycle_count = (uint16_t)proc_cycle_count; // update cycle counter
 }
-/*
+
+/* reference to build to the sdl side
 int main(int argc, char* argv[]) {
 	// sets correct target FPS for different display modes
 	// 10 FPS for the graphical version or 5 FPS for the text mode version
