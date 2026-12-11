@@ -54,3 +54,4 @@ dkms.conf
 # misc. windows files
 *.lnk
 *.bak
+docs/Live_Assembler.xlsx
