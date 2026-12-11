@@ -133,9 +133,7 @@ extern float framerate;
 void update_terminal_old();
 void update_terminal();
 
-void rom_loader( bool read_from_file, char *rom_file_name );
-void firmware_loader();
-void ppu_charsheet_loader();
+void rom_loader( bool read_from_file, char *rom_file_name, void *rom_ptr, int max_size, bool word_mode );
 
 void next_cycle();
 void count_cycles();

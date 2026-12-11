@@ -40,11 +40,11 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[]) {
 		}
 	}
 	// call cartridge rom loader
-	rom_loader( load_from_file, user_rom_file ); // rom loader for user programs
+	rom_loader( load_from_file, user_rom_file, cartridge_rom, 0x40000, true ); // rom loader for user programs
 
 	// load other necessary rom files from filesystem into memory
-	firmware_loader();
-	ppu_charsheet_loader();
+	rom_loader( true, "firmware_rom.bin", firmware_rom, 0x10000, true );
+	rom_loader( true, "charsheet_rom.bin", ppu_charsheet_0, 0x400, false );
 
 	if( enable_ansi ) { printf( "\e[2J" ); } // clears screen
 
