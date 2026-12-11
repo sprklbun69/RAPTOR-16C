@@ -2,6 +2,7 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <stdio.h>
+#include <time.h>
 
 #include "raptor.h"
 
@@ -14,6 +15,10 @@ SDL_Texture* screen_tex = NULL;
 bool load_from_file = false;
 bool enable_ansi = true;
 bool enable_video = true;
+
+float renderer_clock = 0.0f;
+float renderer_next = 0.0f;
+const float renderer_interval = 1.0 / 30.0; 
 
 SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[]) {
     // look for -no-ansi flag in program arguments
@@ -72,7 +77,11 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event) {
 
 /* This function runs once per frame, and is the heart of the program. */
 SDL_AppResult SDL_AppIterate(void *appstate) {
-	if( enable_video ) {
+	renderer_clock = PROC_TIME;
+
+	if( enable_video && (renderer_clock >= renderer_next) ) {
+		renderer_next += renderer_interval;
+
 		SDL_RenderClear(renderer);
 
 		SDL_UpdateTexture( screen_tex, NULL, ppu_mainbuffer, 256 * sizeof(uint16_t) );
