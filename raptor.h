@@ -68,6 +68,7 @@ struct ALU {
 
 struct PPU {
 	bool is_busy;
+	bool L1_allow_skip;
 	enum ppu_stages compositor_step;
 
 	uint16_t layer_0_index;

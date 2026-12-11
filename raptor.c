@@ -480,14 +480,14 @@ void ppu_tick() {
 			break;
 		case preload:
 			// update uv coordinates of all layers at the current pixel
-			ppu.layer_0_u = ( ppu.compositor_u + (uint8_t)(ppu_registers[L0_pan])      ) & 0x01ff;
-			ppu.layer_0_v = ( ppu.compositor_v + (uint8_t)(ppu_registers[L0_pan] >> 8) ) & 0x01ff;
-			ppu.layer_2_u = ( ppu.compositor_u + (uint8_t)(ppu_registers[L2_pan])      ) & 0x01ff;
-			ppu.layer_2_v = ( ppu.compositor_v + (uint8_t)(ppu_registers[L2_pan] >> 8) ) & 0x01ff;
+			ppu.layer_0_u = ( ppu.compositor_u + (uint8_t)(ppu_registers[L0_pan] & 0xFF)) & 0x01ff;
+			ppu.layer_0_v = ( ppu.compositor_v + (uint8_t)(ppu_registers[L0_pan] >> 8))   & 0x01ff;
+			ppu.layer_2_u = ( ppu.compositor_u + (uint8_t)(ppu_registers[L2_pan] & 0xFF)) & 0x01ff;
+			ppu.layer_2_v = ( ppu.compositor_v + (uint8_t)(ppu_registers[L2_pan] >> 8))   & 0x01ff;
 			
 			// update tile indexes and offsets of all layers
-			ppu.layer_0_index  = ppu_tilemap_0[ (ppu.layer_0_u >> 4) | ( (ppu.layer_0_v & 0x1f0) << 1) ];
-			ppu.layer_0_offset = (ppu.layer_0_u & 0x0f) | ( ( ppu.layer_0_v & 0x0f ) << 4 );
+			ppu.layer_0_index  = ppu_tilemap_0[ ((ppu.layer_0_v & 0x1f0) << 1) | (ppu.layer_0_u >> 4) ];
+			ppu.layer_0_offset = (( ppu.layer_0_v & 0x0f ) << 4) | (ppu.layer_0_u & 0x0f);
 			
 			// checking the boundaries of all sprites
 			bool S_active[8] = { false };
@@ -495,17 +495,20 @@ void ppu_tick() {
 			// sets fallback value in case none is active
 			ppu.layer_1_index = 0x00;
 			ppu.layer_1_offset = 0x00;
+			ppu.L1_allow_skip = true;
+
 			// iterates through every sprite in the stack in bottom-up direction (S7-S0)
 			for( int i = 7; i >=  0; i-- ) {
 				S_active[i] = (ppu.compositor_u >= (ppu_registers[S0_coords +i] & 0xFF) ) && (ppu.compositor_u < ( (ppu_registers[S0_coords +i] & 0xFF) + 0x10 ) ) && (ppu.compositor_v >= (ppu_registers[S0_coords +i] >> 8) ) && (ppu.compositor_v < ( (ppu_registers[S0_coords +i] >> 8) + 0x10 ) );
 				if( S_active[i] ) {
 					ppu.layer_1_index = ppu_registers[S0_index +i] & 0xFF;
 					ppu.layer_1_offset = ((ppu.compositor_u - (ppu_registers[S0_coords +i] & 0xF)) & 0xF) | (((ppu.compositor_v - (ppu_registers[S0_coords +i] >> 8)) & 0xF) << 4);
+					ppu.L1_allow_skip = false;
 				}
 			}
 
-			ppu.layer_2_index  = ppu_tilemap_1[ (ppu.layer_2_u >> 4) | ( (ppu.layer_2_v & 0x1f0) << 1) ];
-			ppu.layer_2_offset = (ppu.layer_2_u & 0x0f) | ( ( ppu.layer_2_v & 0x0f ) << 4 );
+			ppu.layer_2_index  = ppu_tilemap_1[ ((ppu.layer_2_v & 0x1f0) << 1) | (ppu.layer_2_u >> 4) ];
+			ppu.layer_2_offset = (ppu.layer_2_u & 0x0f) | (( ppu.layer_2_v & 0x0f ) << 4);
 			ppu.layer_3_index  = ppu_charmap[ (ppu.compositor_u >> 3) | ( (ppu.compositor_v & 0xf8) << 2) ];
 			ppu.layer_3_offset_u = ppu.compositor_u % 8;
 			ppu.layer_3_offset_v = ppu.compositor_v % 8;
@@ -523,12 +526,26 @@ void ppu_tick() {
 			break;
 
 		case evaluate:
-			// retrieve pixel color data at current coordinates
+			ppu.compositor_output_color = 0;
+			// calculate tilesheet coordinates of current pixel's representative tile
 			// layer 3 gets special treatment because it is a different tilesheet format
+			switch( ppu.active_layer ) {
+				case 0:
+					ppu.compositor_tilesheet_address = (ppu.layer_0_index << 8) | ppu.layer_0_offset;
+					break;
+				case 1:
+					ppu.compositor_tilesheet_address = (ppu.layer_1_index << 8) | ppu.layer_1_offset;
+					break;
+				case 2:
+					ppu.compositor_tilesheet_address = (ppu.layer_2_index << 8) | ppu.layer_2_offset;
+					break;
+				case 3:
+					ppu.compositor_charsheet_address = ((ppu.layer_3_index & 0x70) << 3) | (ppu.layer_3_offset_v << 4) | (ppu.layer_3_index & 0xF);
+					break;
+			}
+
+			// determine color of current pixel by reading from tilesheet (or charsheet if is L3)
 			if( ppu.active_layer == 3 ) {
-				// compute address of pixel being requested
-				ppu.compositor_charsheet_address = ((ppu.layer_3_index & 0x70) << 3) | (ppu.layer_3_offset_v << 4) | (ppu.layer_3_index & 0xF);
-				
 				// read from correct charmap according to the MSB of L3_index and L3_color
 				uint8_t L3_current_row = 0x00;
 				
@@ -546,19 +563,13 @@ void ppu_tick() {
 				}
 				ppu.compositor_output_color = ((L3_current_row >> (7 - ppu.layer_3_offset_u)) & 0x1)? ppu_registers[L3_color] & 0x7FFF :0x0000;
 			} else {
-				// compute address of pixel being requested
-				switch( ppu.active_layer ) {
-					case 0: ppu.compositor_tilesheet_address = (ppu.layer_0_index << 8) | ppu.layer_0_offset; break;
-					case 1: ppu.compositor_tilesheet_address = (ppu.layer_1_index << 8) | ppu.layer_1_offset; break;
-					case 2: ppu.compositor_tilesheet_address = (ppu.layer_2_index << 8) | ppu.layer_2_offset; break;
-				}
-				
 				// read pixel color at designated address
-				ppu.compositor_output_color = ppu_tilesheet[ppu.compositor_tilesheet_address];
+				ppu.compositor_output_color = ppu_tilesheet[ ppu.compositor_tilesheet_address ];
 			}
 			
-			if( (ppu.active_layer > 0 ) && (ppu.compositor_output_color == 0x0000) ) {
-				// if retrieved pixel = transparent then re-evaluate one layer down, until active layer = 0
+			if( (ppu.active_layer > 0) && (ppu.compositor_output_color == 0x0000) || ((ppu.active_layer == 1) && ppu.L1_allow_skip ) ) {
+				// if retrieved pixel is transparent then re-evaluate one layer down, until active layer = 0
+				// with special case for layer 1 if no sprites are enabled
 				ppu.active_layer--;
 			} else {
 				// otherwise, output color to screen buffer
@@ -579,14 +590,14 @@ void ppu_tick() {
 			// repack the components into a new 32 bit value compatible with SDL frame buffer format
 			uint32_t output_color_32b = (0xFF << 24) | (red << 16) | (green << 8) | blue;
 			// write value to buffer
-			ppu_mainbuffer[ppu.buffer_address] = output_color_32b;
+			ppu_mainbuffer[ ppu.buffer_address ] = output_color_32b;
 			
 			// advance compositor coordinates
 			if( ppu.compositor_u == 0xFF ) { ppu.compositor_v++; }
 			ppu.compositor_u++;
 
 			// enter standby mode if compositor_uv +1 = render_end
-			if( (uint16_t)(ppu.buffer_address +1) == ppu_registers[render_end] ) {
+			if( (uint16_t)(ppu.buffer_address) == ppu_registers[render_end] ) {
 				ppu.compositor_step = standby;
 				ppu.is_busy = false;
 			} else {
